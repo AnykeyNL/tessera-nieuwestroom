@@ -1,0 +1,103 @@
+# NieuweStroom: the electricity price of NieuweStroom's dynamic contract as a tile, with the graph of today and
+# tomorrow on bigger tiles and on a card, and the price now in the top bar. NieuweStroom passes on the day-ahead market
+# price of the Netherlands (EPEX), per quarter of an hour; its price page (nieuwestroom.nl/energieprijzen) shows that
+# price as "Marktprijs". Its own price service needs a key only its website has, so the app reads the same market
+# prices from Energy-Charts (Fraunhofer ISE), which publishes them as open data. A formula adds the person's own
+# surcharge, energy tax and VAT on top. The graph is after Heronimonimo's Electricity price plugin (MIT).
+id: nieuwestroom
+version: 0.1.0
+api: "0.12"
+icon: flash
+maintainer: AnykeyNL
+license: MIT
+stage: beta
+topics: [energy]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 30
+
+permissions:
+  network: [api.energy-charts.info]
+attributes: [cloud]
+privacy: https://github.com/AnykeyNL/tessera-nieuwestroom#privacy
+
+# The price now of a tile on the screen, with that tile's formula and unit.
+bar_items:
+  - { id: price, label: bar_price, icon: flash, example: bar_example }
+
+tiles:
+  - id: prices
+    name: tile_name
+    icon: flash
+    sizes: { min: 1x1, max: 9x9 }
+    memory: 8000
+    data: prices
+    example: tile_example
+    options:
+      - id: unit
+        kind: choice
+        default: eur
+        label: unit
+        hint: unit_hint
+        choices:
+          - { value: eur, label: unit_eur }
+          - { value: cents, label: unit_cents }
+      - { id: fixed, kind: number, min: 0, max: 4, step: 1, default: 3, label: decimals, hint: decimals_hint }
+      - { id: delivery, kind: text, default: "", label: delivery, hint: delivery_hint }
+      - { id: feed_in, kind: text, default: "", label: feed_in, hint: feed_in_hint }
+      - id: resolution
+        kind: choice
+        default: quarter
+        label: resolution
+        hint: resolution_hint
+        choices:
+          - { value: quarter, label: resolution_quarter }
+          - { value: hour, label: resolution_hour }
+      - id: graph
+        kind: choice
+        default: bars
+        label: graph
+        hint: graph_hint
+        choices:
+          - { value: bars, label: graph_bars }
+          - { value: line, label: graph_line }
+      - { id: fill, kind: toggle, default: true, label: fill, hint: fill_hint }
+      - id: grid
+        kind: choice
+        default: none
+        label: grid
+        hint: grid_hint
+        choices:
+          - { value: none, label: grid_none }
+          - { value: solid, label: grid_solid }
+          - { value: dotted, label: grid_dotted }
+      - { id: ahead, kind: toggle, default: false, label: ahead, hint: ahead_hint }
+      - { id: cheap, kind: number, min: 0, max: 6, step: 1, default: 0, label: cheap, hint: cheap_hint }
+      - id: cheap_mode
+        kind: choice
+        default: single
+        label: cheap_mode
+        hint: cheap_mode_hint
+        choices:
+          - { value: single, label: cheap_single }
+          - { value: block, label: cheap_block }
+      - { id: show_name, kind: toggle, default: true, label: show_name, hint: show_name_hint }
+
+cards:
+  - { id: prices, name: card_name, wide: true }
+
+fetch:
+  # The day-ahead market price of the Netherlands (bidding zone NL) in EUR/MWh, a price per quarter of an hour, from
+  # today's midnight on: without `start` the service begins today, and an `end` far ahead gives tomorrow too once the
+  # market has set it (about 13:00). It is the "Marktprijs" of NieuweStroom's price page, to the cent. The screen
+  # cuts today and tomorrow out of it by the start of the first two slots, and turns to the next day at midnight on
+  # its own. The prices change once a day; every 30 minutes is quick enough to have tomorrow's soon after they are in.
+  - id: prices
+    url: https://api.energy-charts.info/price?bzn=NL&end=2099-12-31
+    every: 30m
+    map:
+      fields:
+        prices: { path: "price[*]", as: numbers }
+        first: { path: "unix_seconds[0]", as: epoch }
+        second: { path: "unix_seconds[1]", as: epoch }
